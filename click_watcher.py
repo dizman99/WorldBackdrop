@@ -90,11 +90,13 @@ def desktop_target(hwnd):
         return True, None
     if cls == "SysListView32":
         parent = user32.GetParent(hwnd)
-        if class_name(parent) == "SHELLDLL_DefView" and \
-                class_name(user32.GetParent(parent)) in SHELL_HOSTS:
+        pcls = class_name(parent)
+        if pcls == "SHELLDLL_DefView" and class_name(user32.GetParent(parent)) in SHELL_HOSTS:
+            return True, hwnd
+        if pcls in SHELL_HOSTS:
+            # shell replacements (e.g. WinRust) hang the list view directly below their own Progman
             return True, hwnd
     return False, None
-
 
 def icon_at(listview, x, y):
     """True if a desktop icon is located at screen position (x, y)."""
@@ -107,7 +109,7 @@ def icon_at(listview, x, y):
     try:
         pt = wintypes.POINT(x, y)
         user32.ScreenToClient(listview, ctypes.byref(pt))
-        info = LVHITTESTINFO(pt=pt)
+        info = LVHITTESTINFO(pt=pt, iItem=-2)
         size = ctypes.sizeof(info)
         mem = kernel32.VirtualAllocEx(proc, None, size, 0x3000, 0x04)
         if not mem:
