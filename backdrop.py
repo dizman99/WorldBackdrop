@@ -1,6 +1,7 @@
 import ctypes, json, math, os, shutil, sys, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+import time
 
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", "."), "WorldBackdrop")
 LAND_FILE = os.path.join(APP_DIR, "ne_110m_land.geojson")
@@ -17,6 +18,40 @@ COL_OCEAN = (12, 34, 72)
 COL_LAND = (52, 98, 76)
 COL_LAND_EDGE = (104, 152, 124)
 COL_GLOW = (70, 130, 220)
+
+import ctypes
+from ctypes import wintypes
+
+user32 = ctypes.windll.user32
+RDW_INVALIDATE, RDW_ERASE, RDW_ALLCHILDREN, RDW_UPDATENOW = 0x1, 0x4, 0x80, 0x100
+WM_SETTINGCHANGE, SPI_SETDESKWALLPAPER = 0x001A, 0x0014
+
+def repaint_desktop_icons():
+    """Ask every desktop list view (Windows or WinRust) to repaint itself."""
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    buf = ctypes.create_unicode_buffer(256)
+    found = []
+
+    def cls(h):
+        user32.GetClassNameW(h, buf, 256)
+        return buf.value
+
+    def child_cb(h, _):
+        if cls(h) == "SysListView32":
+            found.append(h)
+        return True
+
+    def top_cb(h, _):
+        if cls(h) in ("Progman", "WorkerW"):
+            user32.EnumChildWindows(h, WNDENUMPROC(child_cb), 0)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(top_cb), 0)
+    flags = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
+    for lv in found:
+        user32.InvalidateRect(lv, None, True)
+        user32.RedrawWindow(lv, None, None, flags)
+    return len(found)
 
 
 # ---------- Screen ----------
@@ -72,6 +107,8 @@ def set_wallpaper(path, span=None):
         SPI_SETDESKWALLPAPER, 0, os.path.abspath(path), UPDATE)
     if not ok:
         raise ctypes.WinError()
+    time.sleep(0.30)
+    repaint_desktop_icons()   # new: WinRust does not do this by itself
 
 
 # ---------- Data ----------
